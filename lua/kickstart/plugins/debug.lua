@@ -76,6 +76,13 @@ return {
       end,
       desc = 'Debug: See last session result.',
     },
+    {
+      '<F9>',
+      function()
+        require('dap').terminate()
+      end,
+      desc = 'Debug: Terminate',
+    },
   },
   config = function()
     local dap = require 'dap'
@@ -94,7 +101,6 @@ return {
       -- online, please don't ask me how to install them :)
       ensure_installed = {
         'python',
-        'cpp',
         -- Update this to ensure that you have the debuggers for the langs you want
         'delve',
         'codelldb',
@@ -147,5 +153,63 @@ return {
         detached = vim.fn.has 'win32' == 0,
       },
     }
+
+    -- C / C++ / Rust via codelldb
+    dap.adapters.codelldb = {
+      type = 'server',
+      port = '${port}',
+      executable = {
+        command = vim.fn.stdpath 'data' .. '/mason/bin/codelldb',
+        args = { '--port', '${port}' },
+      },
+    }
+
+    -- codelldb enables "C++: on throw" by default, which halts on caught
+    -- exceptions thrown inside libraries (e.g. rclcpp/DDS init).
+    dap.defaults.codelldb.exception_breakpoints = {}
+
+    local function pick_executable()
+      return coroutine.create(function(co)
+        vim.ui.input({
+          prompt = 'Path to executable: ',
+          default = vim.fn.getcwd() .. '/',
+          completion = 'file',
+        }, function(path)
+          coroutine.resume(co, path)
+        end)
+      end)
+    end
+
+    dap.configurations.cpp = {
+      {
+        name = 'Launch',
+        type = 'codelldb',
+        request = 'launch',
+        program = pick_executable,
+        cwd = '${workspaceFolder}',
+        stopOnEntry = false,
+        args = function()
+          local input = vim.fn.input 'Args: '
+          return vim.split(input, ' ', { trimempty = true })
+        end,
+      },
+      {
+        name = 'Attach to process',
+        type = 'codelldb',
+        request = 'attach',
+        pid = require('dap.utils').pick_process,
+        cwd = '${workspaceFolder}',
+      },
+    }
+    dap.configurations.c = dap.configurations.cpp
+    dap.configurations.rust = dap.configurations.cpp
+
+    -- Pick up .vscode/launch.json configurations if the project has one
+    pcall(function()
+      require('dap.ext.vscode').load_launchjs(nil, {
+        codelldb = { 'c', 'cpp', 'rust' },
+        cppdbg = { 'c', 'cpp', 'rust' },
+      })
+    end)
   end,
 }
