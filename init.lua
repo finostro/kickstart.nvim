@@ -691,7 +691,7 @@ require('lazy').setup({
         texlab = {},
 
         -- gopls = {},
-        pyright = {},
+        -- pyright = {},
         ltex_plus = {
 
           settings = {
